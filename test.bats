@@ -2182,6 +2182,175 @@ nomad_validate_json() {
   assert_success
 }
 
+@test "[cli] version" {
+  run $DOCKER_RUN_EXPORT_BIN version
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ -n "$output" ]]
+}
+
+@test "[cli] --version" {
+  run $DOCKER_RUN_EXPORT_BIN --version
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ -n "$output" ]]
+}
+
+@test "[cli] --help" {
+  run $DOCKER_RUN_EXPORT_BIN --help
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"run "* ]]
+  [[ "$output" == *"version "* ]]
+}
+
+@test "[cli] run --help lists every flag" {
+  run $DOCKER_RUN_EXPORT_BIN run --help
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  for flag in --add-host --annotation --attach --blkio-weight --blkio-weight-device --cap-add --cap-drop \
+    --cgroup-parent --cgroupns --cidfile --cpu-period --cpu-quota --cpu-rt-period --cpu-rt-runtime \
+    --cpu-shares --cpus --cpuset-cpus --cpuset-mems --detach --detach-keys --device --device-cgroup-rule \
+    --device-read-bps --device-read-iops --device-write-bps --device-write-iops --disable-content-trust \
+    --dns --dns-option --dns-search --domainname --entrypoint --env --env-file --expose --gpus --group-add \
+    --health-cmd --health-interval --health-retries --health-start-period --health-timeout --hostname \
+    --init --interactive --ip --ip6 --ipc --isolation --kernel-memory --label --label-file --link \
+    --link-local-ip --log-driver --log-opt --mac-address --memory --memory-reservation --memory-swap \
+    --memory-swappiness --mount --name --network --network-alias --no-healthcheck --oom-kill-disable \
+    --oom-score-adj --pid --pids-limit --platform --privileged --publish --publish-all --pull --read-only \
+    --restart --rm --runtime --security-opt --shm-size --sig-proxy --stop-signal --stop-timeout \
+    --storage-opt --sysctl --tmpfs --tty --ulimit --user --userns --uts --volume --volume-driver \
+    --volumes-from --workdir --dre-format --dre-project --dre-ecs-task-role-arn \
+    --dre-ecs-execution-role-arn --dre-ecs-launch-type --dre-nomad-datacenter --dre-nomad-region \
+    --dre-nomad-namespace --dre-nomad-type --dre-nomad-count --quiet --no-color --debug --no-input \
+    --no-pager; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected run --help to list $flag"
+  done
+  for flag in "-a, --attach" "-c, --cpu-shares" "-d, --detach" "-e, --env" "-h, --hostname" \
+    "-i, --interactive" "-l, --label" "-m, --memory" "-p, --publish" "-P, --publish-all" "-t, --tty" \
+    "-u, --user" "-v, --volume" "-w, --workdir" "-q, --quiet"; do
+    [[ "$output" == *"$flag "* ]] || flunk "expected run --help to list $flag"
+  done
+}
+
+@test "[cli] help run" {
+  run $DOCKER_RUN_EXPORT_BIN help run
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"docker-run-export run "* ]]
+}
+
+@test "[cli] run accepts existing flags" {
+  run $DOCKER_RUN_EXPORT_BIN run --quiet --no-color --debug --no-input --no-pager \
+    --disable-content-trust --init --no-healthcheck --oom-kill-disable --privileged --read-only --rm --sig-proxy \
+    -d -i -P -t --cpus 1 --blkio-weight 10 --cpu-period 1 --cpu-quota 1 --cpu-rt-period 1 --cpu-rt-runtime 1 \
+    --health-retries 1 --kernel-memory 1 --memory-reservation 1 --memory-swap 1 --memory-swappiness 1 \
+    --oom-score-adj 1 --pids-limit 1 --shm-size 1 --stop-timeout 1 -c 1 -m 1 --add-host a:1.1.1.1 \
+    --annotation a=b --blkio-weight-device x --cap-add X --cap-drop X --device x --device-cgroup-rule x \
+    --device-read-bps x --device-read-iops x --device-write-bps x --device-write-iops x --dns 1.1.1.1 \
+    --dns-option x --dns-search x --env-file x --expose 80 --group-add x --label-file x --link x \
+    --link-local-ip x --log-opt x --network-alias x --security-opt x --storage-opt x --tmpfs /x --ulimit x \
+    --volumes-from x -a stdout -e A=B -l a=b -p 80:80 -v /a:/b --sysctl a=b --cgroupns host --cgroup-parent x \
+    --cidfile x --cpuset-cpus 0 --cpuset-mems 0 --detach-keys x --domainname x --entrypoint x --gpus all \
+    --health-cmd x --health-interval 1s --health-start-period 1s --health-timeout 1s --ip 1.1.1.1 --ip6 ::1 \
+    --ipc host --isolation x --log-driver x --mac-address x --mount type=tmpfs,target=/x --name x --network x \
+    --pid host --platform x --pull always --restart always --runtime x --stop-signal x --userns x --uts x \
+    --volume-driver x --hostname x -u x -w /x \
+    --dre-format bogus --dre-project x --dre-ecs-task-role-arn x --dre-ecs-execution-role-arn x \
+    --dre-ecs-launch-type EC2 --dre-nomad-datacenter x --dre-nomad-region x --dre-nomad-namespace x \
+    --dre-nomad-type service --dre-nomad-count 1 \
+    alpine:latest echo hi
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *"Invalid dre-format specified"* ]]
+}
+
+@test "[cli] -d is --detach, not --debug" {
+  run $DOCKER_RUN_EXPORT_BIN run -d alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"unable to set --detach"* ]]
+  [[ "$output" != *"(from flag)"* ]] || flunk "expected -d not to enable debug output"
+}
+
+@test "[cli] --debug enables debug output" {
+  run $DOCKER_RUN_EXPORT_BIN run --debug -d alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"--detach=true (from flag)"* ]]
+}
+
+@test "[cli] --quiet keeps warnings" {
+  run $DOCKER_RUN_EXPORT_BIN run --quiet -d alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 0 ]]
+  [[ "$output" == *"unable to set --detach"* ]]
+  [[ "$output" == *"services:"* ]]
+}
+
+@test "[cli] FORCE_COLOR colors output" {
+  FORCE_COLOR=1 run $DOCKER_RUN_EXPORT_BIN run --dre-format bogus alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" == *$'\e['* ]]
+}
+
+@test "[cli] --no-color disables colors" {
+  FORCE_COLOR=1 run $DOCKER_RUN_EXPORT_BIN run --no-color --dre-format bogus alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+
+  FORCE_COLOR=1 run $DOCKER_RUN_EXPORT_BIN --no-color run --dre-format bogus alpine:latest
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+
+  FORCE_COLOR=1 NO_COLOR=1 run $DOCKER_RUN_EXPORT_BIN run --dre-format bogus alpine:latest
+  [[ "$status" -eq 1 ]]
+  [[ "$output" != *$'\e['* ]]
+}
+
+@test "[cli] run rejects unknown flags" {
+  run $DOCKER_RUN_EXPORT_BIN run --nonexistent-flag alpine:latest
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 2 ]]
+  [[ "$output" == *"unknown flag"* ]]
+}
+
+@test "[cli] run without an image is a usage error" {
+  run $DOCKER_RUN_EXPORT_BIN run
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 2 ]]
+}
+
+@test "[cli] no arguments prints short help" {
+  run $DOCKER_RUN_EXPORT_BIN
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 2 ]]
+  [[ "$output" == *"USAGE"* ]]
+}
+
+@test "[cli] unknown command" {
+  run -127 $DOCKER_RUN_EXPORT_BIN nonexistent-command
+  echo "output: $output"
+  echo "status: $status"
+  [[ "$status" -eq 127 ]]
+}
+
 flunk() {
   {
     if [[ "$#" -eq 0 ]]; then

@@ -36,6 +36,18 @@ These flags control docker-run-export itself and are not part of `docker run`. T
 | `--dre-nomad-type` | string | `service` | Nomad job type: `service`, `batch`, or `system`. Only applies to `nomad` and `nomad-json` formats. |
 | `--dre-nomad-count` | int | `1` | Number of task group instances. Only applies to `nomad` and `nomad-json` formats. |
 
+## CLI Flags
+
+These flags control the CLI's own output. They can be placed before or after `run`.
+
+| Flag | Description |
+| --- | --- |
+| `-q`, `--quiet` | Only print essential output. Warnings and errors are still printed. |
+| `--no-color` | Disable colored output. `NO_COLOR` or `DOCKER_RUN_EXPORT_NO_COLOR` may also be set. |
+| `--debug` | Print debugging output. `DEBUG` or `DOCKER_RUN_EXPORT_DEBUG` may also be set. There is no `-d` short flag, since `-d` is `--detach`. |
+| `--no-input` | Never prompt for input. |
+| `--no-pager` | Do not page long output. |
+
 ## Supported Docker Run Flags
 
 docker-run-export accepts most `docker run` flags. It parses them and maps each flag to the closest equivalent in the target format. Not every flag is supported by every format -- unsupported flags emit a warning on stderr and are otherwise ignored.

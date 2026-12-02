@@ -8,7 +8,7 @@ require (
 	github.com/hashicorp/go-multierror v1.1.1
 	github.com/hashicorp/hcl/v2 v2.24.0
 	github.com/hashicorp/nomad v1.11.3
-	github.com/josegonzalez/cli-skeleton v0.26.0
+	github.com/josegonzalez/cli-skeleton v0.27.1
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/mitchellh/cli v1.1.5
 	github.com/posener/complete v1.2.3
@@ -74,4 +74,5 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20190902080502-41f04d3bba15 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

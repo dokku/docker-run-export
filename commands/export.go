@@ -3,8 +3,11 @@ package commands
 import (
 	"docker-run-export/arguments"
 	"docker-run-export/convert"
+	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/hashicorp/go-multierror"
@@ -20,7 +23,7 @@ type ExportCommand struct {
 }
 
 func (c *ExportCommand) Name() string {
-	return "export"
+	return "run"
 }
 
 func (c *ExportCommand) Synopsis() string {
@@ -31,10 +34,12 @@ func (c *ExportCommand) Help() string {
 	return command.CommandHelp(c)
 }
 
-func (c *ExportCommand) Examples() map[string]string {
-	appName := os.Getenv("CLI_APP_NAME")
-	return map[string]string{
-		"Exports to docker-compose": fmt.Sprintf("%s %s --format compose alpine:latest", appName, c.Name()),
+func (c *ExportCommand) Examples() []command.Example {
+	return []command.Example{
+		{
+			Description: "Exports to docker-compose",
+			Command:     fmt.Sprintf("%s %s --dre-format compose alpine:latest", c.AppName(), c.Name()),
+		},
 	}
 }
 
@@ -59,12 +64,8 @@ func (c *ExportCommand) AutocompleteArgs() complete.Predictor {
 	return complete.PredictNothing
 }
 
-func (c *ExportCommand) ParsedArguments(args []string) (map[string]command.Argument, error) {
-	return command.ParseArguments(args, c.Arguments())
-}
-
 func (c *ExportCommand) FlagSet() *flag.FlagSet {
-	f := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
+	f := flag.NewFlagSet(c.Name(), flag.ContinueOnError)
 
 	f.BoolVar(&c.DisableContentTrust, "disable-content-trust", true, "Skip image verification")
 	f.BoolVar(&c.Init, "init", false, "Run an init inside the container that forwards signals and reaps processes")
@@ -160,11 +161,51 @@ func (c *ExportCommand) FlagSet() *flag.FlagSet {
 	f.StringVar(&c.Uts, "uts", "", "UTS namespace to use")
 	f.StringVar(&c.VolumeDriver, "volume-driver", "", "Optional volume driver for the container")
 	f.StringVarP(&c.Hostname, "hostname", "h", "", "Container host name")
-	f.StringVarP(&c.User, "user", "u", "", "Username or UID (format: <name|uid>[:<group|gid>])")
+	f.StringVarP(&c.Args.User, "user", "u", "", "Username or UID (format: <name|uid>[:<group|gid>])")
 	f.StringVarP(&c.Workdir, "workdir", "w", "", "Working directory inside the container")
 
 	c.GlobalFlags(f)
+
+	// The framework flags use -d for --debug, but -d is docker run's
+	// --detach, so --debug is added without a shorthand. The framework also
+	// pre-scans the args and turns debug on for -d, so debug is reset to
+	// its environment value here and only --debug turns it on
+	client := c.Meta.FlagSet(c.Name(), command.FlagSetClient)
+	client.VisitAll(func(fl *flag.Flag) {
+		if fl.Name == "debug" {
+			fl.Shorthand = ""
+			_ = fl.Value.Set(strconv.FormatBool(c.debugFromEnv()))
+		}
+		f.AddFlag(fl)
+	})
+	f.SetOutput(client.Output())
+
 	return f
+}
+
+// debugFromEnv reports whether debug output was enabled through the
+// environment, matching the framework's DEBUG and <APP>_DEBUG handling
+func (c *ExportCommand) debugFromEnv() bool {
+	for _, name := range []string{"DEBUG", command.AppEnv(c.AppName(), "DEBUG")} {
+		if name == "" {
+			continue
+		}
+
+		value := strings.TrimSpace(os.Getenv(name))
+		if value == "" {
+			continue
+		}
+
+		if b, err := strconv.ParseBool(value); err == nil {
+			if b {
+				return true
+			}
+			continue
+		}
+		return true
+	}
+
+	return false
 }
 
 func (c *ExportCommand) AutocompleteFlags() complete.Flags {
@@ -273,21 +314,10 @@ func (c *ExportCommand) AutocompleteFlags() complete.Flags {
 }
 
 func (c *ExportCommand) Run(args []string) int {
-	flags := c.FlagSet()
-	flags.Usage = func() { c.Ui.Output(c.Help()) }
-	if err := flags.Parse(args); err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
+	return command.Execute(c, args, c.run)
+}
 
-	arguments, err := c.ParsedArguments(flags.Args())
-	if err != nil {
-		c.Ui.Error(err.Error())
-		c.Ui.Error(command.CommandErrorText(c))
-		return 1
-	}
-
+func (c *ExportCommand) run(arguments map[string]command.Argument) error {
 	var output interface{}
 	var warnings *multierror.Error
 	var errs *multierror.Error
@@ -311,8 +341,7 @@ func (c *ExportCommand) Run(args []string) int {
 		}
 		output, warnings, errs = convert.ToNomad(c.project, &c.Args, arguments, nomadOpts)
 	} else {
-		c.Ui.Error("Invalid dre-format specified")
-		return 1
+		return errors.New("Invalid dre-format specified")
 	}
 
 	if warnings != nil {
@@ -324,50 +353,44 @@ func (c *ExportCommand) Run(args []string) int {
 		for _, err := range errs.Errors {
 			c.Ui.Error(err.Error())
 		}
-		return 1
+		return &command.ExitStatus{Code: 1}
 	}
 
 	if c.format == "compose" {
 		out, err := convert.MarshalCompose(output.(*types.Project), "yaml")
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 		fmt.Println("---")
 		fmt.Println(string(out))
 	} else if c.format == "ecs" {
 		out, err := convert.MarshalECS(output.(*convert.ECSTaskDefinition))
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 		fmt.Println(string(out))
 	} else if c.format == "ecs-cfn" {
 		out, err := convert.MarshalECSCloudFormation(output.(*convert.ECSTaskDefinition))
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 		fmt.Println("---")
 		fmt.Println(string(out))
 	} else if c.format == "nomad" {
 		out, err := convert.MarshalNomadHCL(output.(*convert.NomadJob))
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 		fmt.Println(string(out))
 	} else if c.format == "nomad-json" {
 		out, err := convert.MarshalNomadJSON(output.(*convert.NomadJob))
 		if err != nil {
-			c.Ui.Error(err.Error())
-			return 1
+			return err
 		}
 		fmt.Println(string(out))
 	} else {
-		c.Ui.Error("Invalid dre-format specified")
-		return 1
+		return errors.New("Invalid dre-format specified")
 	}
 
-	return 0
+	return nil
 }
