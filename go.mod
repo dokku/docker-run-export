@@ -9,7 +9,7 @@ require (
 	github.com/hashicorp/hcl/v2 v2.24.0
 	github.com/hashicorp/nomad v1.11.3
 	github.com/josegonzalez/cli-skeleton v0.27.1
-	github.com/mattn/go-shellwords v1.0.17
+	github.com/mattn/go-shellwords v1.0.18
 	github.com/mitchellh/cli v1.1.5
 	github.com/posener/complete v1.2.3
 	github.com/spf13/pflag v1.1.0
